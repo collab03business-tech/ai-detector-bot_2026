@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070a">
+<title>For You</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='7' fill='%239d85e8'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#07070a;
+    --bg-soft:#0d0d12;
+    --fg:#f4f2ec;
+    --fg-dim:rgba(244,242,236,0.62);
+    --accent:#9d85e8;
+    --accent-soft:rgba(157,133,232,0.35);
+    --border:rgba(244,242,236,0.22);
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--fg);
+    font-family:var(--font);
+    min-height:100dvh;
+    min-height:100vh;
+    overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+    position:relative;
+  }
+
+  [hidden]{display:none !important;}
+
+  button{font-family:inherit;-webkit-tap-highlight-color:transparent;}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+
+  /* ---------- ambient background layers ---------- */
+  #bg-glow{
+    position:fixed;inset:-20%;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(600px circle at 30% 22%, rgba(157,133,232,0.16), transparent 60%),
+      radial-gradient(520px circle at 76% 78%, rgba(157,133,232,0.10), transparent 55%);
+    filter:blur(40px);
+    animation:bgDrift 26s ease-in-out infinite alternate;
+    transition:opacity .9s ease;
+  }
+  @keyframes bgDrift{
+    0%{transform:translate(0,0) scale(1);}
+    50%{transform:translate(-3%,4%) scale(1.08);}
+    100%{transform:translate(4%,-3%) scale(1);}
+  }
+
+  #bg-particles{position:fixed;inset:0;z-index:1;pointer-events:none;}
+
+  #grain{
+    position:fixed;inset:-60px;z-index:2;pointer-events:none;opacity:0.05;
+    mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+    animation:grainShift 9s steps(8) infinite;
+    transition:opacity .9s ease;
+  }
+  @keyframes grainShift{
+    0%{transform:translate(0,0);}
+    10%{transform:translate(-2%,-4%);}
+    20%{transform:translate(-6%,2%);}
+    30%{transform:translate(4%,-2%);}
+    40%{transform:translate(-4%,6%);}
+    50%{transform:translate(-2%,3%);}
+    60%{transform:translate(4%,0);}
+    70%{transform:translate(0,4%);}
+    80%{transform:translate(-3%,0);}
+    90%{transform:translate(2%,2%);}
+    100%{transform:translate(0,0);}
+  }
+
+  #cursor-glow{
+    position:fixed;top:0;left:0;width:260px;height:260px;border-radius:50%;
+    pointer-events:none;transform:translate(-50%,-50%);z-index:5;opacity:0;
+    background:radial-gradient(circle, rgba(157,133,232,0.20), transparent 70%);
+    filter:blur(6px);
+    transition:opacity .4s ease;
+  }
+
+  #glitch-overlay{
+    position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;
+    background:repeating-linear-gradient(0deg, rgba(157,133,232,0.06) 0 2px, transparent 2px 4px);
+    mix-blend-mode:screen;
+  }
+  #glitch-overlay.glitch-active{animation:glitchFlash .28s steps(2,end) 1;}
+  @keyframes glitchFlash{
+    0%{opacity:0;transform:translate(0,0);}
+    20%{opacity:0.5;transform:translate(-6px,2px);}
+    40%{opacity:0.2;transform:translate(5px,-2px);}
+    60%{opacity:0.55;transform:translate(-3px,0);}
+    80%{opacity:0.15;transform:translate(2px,1px);}
+    100%{opacity:0;transform:translate(0,0);}
+  }
+
+  /* ---------- stages ---------- */
+  #app{position:fixed;inset:0;z-index:10;}
+  .stage{
+    position:fixed;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    padding:2rem 1.4rem;
+    opacity:0;pointer-events:none;
+    transition:opacity .55s ease;
+  }
+  .stage.active{opacity:1;pointer-events:auto;}
+
+  .stage-inner{
+    width:100%;max-width:560px;
+    display:flex;flex-direction:column;align-items:center;gap:1.9rem;
+    text-align:center;
+  }
+
+  .lines{display:flex;flex-direction:column;gap:0.9rem;min-height:2rem;}
+  .line{
+    opacity:0;transform:translateY(10px);
+    transition:opacity .8s ease, transform .8s ease;
+    font-weight:300;letter-spacing:0.01em;
+    font-size:clamp(1.15rem, 4.4vw, 1.55rem);
+    line-height:1.55;color:var(--fg);
+    margin:0;
+  }
+  .line.visible{opacity:1;transform:translateY(0);}
+
+  #reveal-lines, #secret-content{
+    min-height:clamp(3.5rem, 14vh, 5.5rem);
+    display:flex;align-items:center;justify-content:center;
+  }
+  #reveal-lines .line, #secret-content .line{margin:0;}
+
+  .question{
+    font-weight:400;letter-spacing:0.01em;
+    font-size:clamp(1.3rem, 5.2vw, 1.85rem);
+    line-height:1.5;color:var(--fg);margin:0;
+    opacity:0;transform:translateY(10px);
+    animation:lineIn .8s ease forwards;
+  }
+  @keyframes lineIn{to{opacity:1;transform:translateY(0);}}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    position:relative;overflow:hidden;
+    background:transparent;
+    color:var(--fg);
+    border:1px solid var(--border);
+    border-radius:3px;
+    padding:0.95rem 1.9rem;
+    font-size:clamp(0.95rem, 3.4vw, 1.05rem);
+    font-weight:400;letter-spacing:0.03em;
+    cursor:pointer;
+    min-height:48px;min-width:140px;
+    transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease, opacity .5s ease;
+    opacity:0;transform:translateY(6px);
+  }
+  .btn.visible{opacity:1;transform:translateY(0);}
+  .btn:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 0 22px var(--accent-soft);}
+  .btn:active{transform:translateY(0) scale(0.97);}
+
+  .ripple{
+    position:absolute;border-radius:50%;
+    background:rgba(244,242,236,0.28);
+    transform:scale(0);opacity:0.7;
+    animation:rippleAnim .6s ease-out forwards;
+    pointer-events:none;
+  }
+  @keyframes rippleAnim{to{transform:scale(1);opacity:0;}}
+
+  .answers{display:flex;flex-direction:column;gap:0.85rem;width:100%;transition:opacity .4s ease;}
+  .answers.fade-out{opacity:0;pointer-events:none;}
+  .answer-option{width:100%;min-width:0;text-align:center;}
+  .answer-option.correct-glow{
+    border-color:var(--accent);
+    box-shadow:0 0 26px var(--accent-soft), inset 0 0 16px rgba(157,133,232,0.22);
+  }
+
+  .question.fade-out{opacity:0;transform:translateY(-6px);transition:opacity .4s ease, transform .4s ease;}
+
+  .dots{display:flex;gap:6px;}
+  .dots span{
+    width:5px;height:5px;border-radius:50%;background:var(--accent);
+    opacity:0.35;animation:dotPulse 1.6s ease-in-out infinite;
+  }
+  .dots span:nth-child(2){animation-delay:.2s;}
+  .dots span:nth-child(3){animation-delay:.4s;}
+  @keyframes dotPulse{0%,100%{opacity:0.25;transform:scale(1);}50%{opacity:0.9;transform:scale(1.3);}}
+
+  /* ---------- popup ---------- */
+  .popup{
+    position:fixed;inset:0;z-index:50;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(4,4,7,0.45);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;
+    transition:opacity .3s ease;
+    padding:1.5rem;
+  }
+  .popup.visible{opacity:1;pointer-events:auto;}
+  .popup-card{
+    background:rgba(16,15,22,0.9);
+    border:1px solid var(--accent-soft);
+    border-radius:14px;
+    padding:1.3rem 1.7rem;
+    max-width:86vw;
+    text-align:center;
+    transform:scale(0.9);opacity:0;
+    transition:transform .3s ease, opacity .3s ease;
+    box-shadow:0 0 34px rgba(157,133,232,0.18);
+  }
+  .popup.visible .popup-card{transform:scale(1);opacity:1;}
+  .popup-card p{margin:0;font-size:clamp(0.95rem,3.6vw,1.1rem);font-weight:400;color:var(--fg);}
+
+  /* ---------- secret ---------- */
+  .secret-dot{
+    position:fixed;bottom:22px;left:18px;z-index:40;
+    width:11px;height:11px;border-radius:50%;
+    background:var(--accent);border:none;padding:0;cursor:pointer;
+    opacity:0;transition:opacity .8s ease;
+    box-shadow:0 0 10px 2px rgba(157,133,232,0.55);
+    animation:dotBreathe 3.4s ease-in-out infinite;
+  }
+  .secret-dot.visible{opacity:0.55;}
+  @keyframes dotBreathe{0%,100%{box-shadow:0 0 6px 1px rgba(157,133,232,0.35);}50%{box-shadow:0 0 14px 4px rgba(157,133,232,0.7);}}
+
+  .secret-overlay{
+    position:fixed;inset:0;z-index:60;
+    display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%, rgba(157,133,232,0.14), var(--bg) 70%);
+    opacity:0;transition:opacity .6s ease;
+    padding:2rem 1.4rem;
+  }
+  .secret-overlay.visible{opacity:1;}
+  .secret-content-wrap{display:flex;flex-direction:column;align-items:center;gap:2rem;max-width:520px;text-align:center;}
+
+  .btn-replay{margin-top:0.4rem;font-size:0.85rem;opacity:0;min-height:40px;padding:0.7rem 1.4rem;color:var(--fg-dim);}
+  .btn-replay.visible{opacity:1;}
+
+  /* ---------- stage-specific backdrop states ---------- */
+  body[data-stage="twist"]{background:#000;}
+  body[data-stage="twist"] #bg-glow,
+  body[data-stage="twist"] #grain{opacity:0;}
+
+  body[data-stage="reveal"] #bg-glow{opacity:1;}
+
+  @media (max-width:420px){
+    .stage-inner{gap:1.5rem;}
+    .answers{gap:0.7rem;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:0.001ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:0.001ms !important;
+      scroll-behavior:auto !important;
+    }
+  }
+</style>
+</head>
+<body data-stage="intro">
+
+<div id="bg-glow" aria-hidden="true"></div>
+<canvas id="bg-particles" aria-hidden="true"></canvas>
+<div id="grain" aria-hidden="true"></div>
+<div id="cursor-glow" aria-hidden="true"></div>
+<div id="glitch-overlay" aria-hidden="true"></div>
+
+<main id="app">
+
+  <section class="stage active" id="stage-intro" data-stage="intro">
+    <div class="stage-inner">
+      <div class="lines" id="intro-lines" aria-live="polite"></div>
+      <button class="btn" id="btn-enter" type="button" hidden>Enter →</button>
+    </div>
+  </section>
+
+  <section class="stage" id="stage-setup" data-stage="setup">
+    <div class="stage-inner">
+      <div class="lines" id="setup-lines" aria-live="polite"></div>
+      <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <button class="btn" id="btn-continue-setup" type="button" hidden>Continue →</button>
+    </div>
+  </section>
+
+  <section class="stage" id="stage-quiz" data-stage="quiz">
+    <div class="stage-inner">
+      <p class="question" id="quiz-question"></p>
+      <div class="answers" id="quiz-answers">
+        <button class="btn answer-option" data-answer="a" type="button"></button>
+        <button class="btn answer-option" data-answer="b" type="button"></button>
+        <button class="btn answer-option" data-answer="c" type="button"></button>
+      </div>
+      <div class="lines" id="quiz-result-lines" aria-live="polite"></div>
+      <button class="btn" id="btn-continue-quiz" type="button" hidden>Continue →</button>
+    </div>
+  </section>
+
+  <section class="stage" id="stage-twist" data-stage="twist">
+    <div class="stage-inner">
+      <div class="lines" id="twist-lines" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="stage" id="stage-reveal" data-stage="reveal">
+    <div class="stage-inner">
+      <div class="lines" id="reveal-lines" aria-live="polite"></div>
+    </div>
+  </section>
+
+</main>
+
+<div class="popup" id="popup" role="status" aria-live="assertive" hidden>
+  <div class="popup-card" id="popup-card">
+    <p id="popup-text"></p>
+  </div>
+</div>
+
+<button class="secret-dot" id="secret-dot" type="button" aria-label="A small detail" hidden></button>
+
+<div class="secret-overlay" id="secret-overlay" hidden>
+  <div class="secret-content-wrap">
+    <div class="lines" id="secret-content" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =========================================================
+     CONFIGURATION — customize the experience here
+  ========================================================= */
+  const BESTIE_NAME = "HER_NAME";
+  const MY_NAME = "MY_NAME";
+
+  const CONFIG = {
+    question: "Be honest... what's your favourite thing about me?",
+    options: {
+      a: "Your personality.",
+      b: "Your ability to make everything more fun.",
+      c: "Unfortunately... you're just too hard to ignore. 😂"
+    },
+    correctAnswer: "c",
+    messages: {
+      intro: [
+        { text: "Hey." },
+        { text: "I made something for you." },
+        { text: "Don't overthink it. 👀" }
+      ],
+      setup: [
+        { text: "I have one question." },
+        { text: "And I'm genuinely curious about your answer." }
+      ],
+      wrongPopup: "Please bestie, select another answer. 😂",
+      correctFollowUp: [
+        { text: "Good choice. 😌" },
+        { text: "I was hoping you'd pick that one." }
+      ],
+      twist: [
+        { text: "Wait..." },
+        { text: "You actually picked it." },
+        { text: "Interesting. 👀" },
+        { text: "I think that says something about you." },
+        { text: "Or maybe something about me. 😂" }
+      ],
+      reveal: [
+        { text: "Okay, jokes aside.", hold: 1500 },
+        { text: "You're genuinely one of my favourite people to have around.", hold: 2100 },
+        { text: "The random conversations.", hold: 1300 },
+        { text: "The stupid jokes.", hold: 1300 },
+        { text: "The unnecessary arguments.", hold: 1300 },
+        { text: "The chaos.", hold: 1500 },
+        { text: "Somehow, all of it became great memories.", hold: 2100 },
+        { text: "I'm really glad you're my best friend. 🫶", hold: 2600 },
+        { text: "That's it.", hold: 1400 },
+        { text: "You can leave now. 😂", hold: 1800 }
+      ],
+      secret: [
+        { text: "YOU FOUND THE SECRET.", hold: 1700 },
+        { text: "BESTIE MODE: UNLOCKED", hold: 1900 },
+        { text: "Permanent status.", hold: 1200 },
+        { text: "No refunds.", hold: 1200 },
+        { text: "No cancellation. 😂", hold: 1700 },
+        { text: "Thanks for being my best friend.", hold: 2200 }
+      ]
+    }
+  };
+
+  /* =========================================================
+     SHARED STATE
+  ========================================================= */
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sequenceToken = 0;
+  let quizLocked = false;
+  let popupShowTimer = null;
+  let popupHideTimer = null;
+
+  const els = {};
+  function cacheEls(){
+    [
+      "app","popup","popup-card","popup-text","secret-dot","secret-overlay","secret-content",
+      "intro-lines","btn-enter","setup-lines","btn-continue-setup",
+      "quiz-question","quiz-answers","quiz-result-lines","btn-continue-quiz",
+      "twist-lines","reveal-lines","glitch-overlay","cursor-glow","bg-particles"
+    ].forEach(id => els[id] = document.getElementById(id));
+  }
+
+  /* =========================================================
+     LINE REVEAL HELPERS
+  ========================================================= */
+  function stackLines(container, lines, onDone, gap){
+    const token = ++sequenceToken;
+    container.innerHTML = "";
+    let i = 0;
+    function step(){
+      if (token !== sequenceToken) return;
+      if (i >= lines.length){ onDone && onDone(); return; }
+      const item = lines[i];
+      const p = document.createElement("p");
+      p.className = "line";
+      p.textContent = item.text;
+      container.appendChild(p);
+      requestAnimationFrame(() => requestAnimationFrame(() => p.classList.add("visible")));
+      const hold = item.hold || gap || 1300;
+      i++;
+      setTimeout(step, hold);
+    }
+    step();
+  }
+
+  function crossfadeLines(container, lines, onDone){
+    const token = ++sequenceToken;
+    container.innerHTML = '<p class="line"></p>';
+    const p = container.firstElementChild;
+    let i = 0;
+    function step(){
+      if (token !== sequenceToken) return;
+      if (i >= lines.length){ onDone && onDone(); return; }
+      const item = lines[i];
+      p.classList.remove("visible");
+      const showDelay = i === 0 ? 40 : 400;
+      setTimeout(() => {
+        if (token !== sequenceToken) return;
+        p.textContent = item.text;
+        requestAnimationFrame(() => requestAnimationFrame(() => p.classList.add("visible")));
+        const hold = item.hold || 1600;
+        i++;
+        setTimeout(step, hold);
+      }, showDelay);
+    }
+    step();
+  }
+
+  function showButton(btn){
+    btn.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => btn.classList.add("visible")));
+  }
+  function hideButton(btn){
+    btn.hidden = true;
+    btn.classList.remove("visible");
+  }
+
+  /* =========================================================
+     STAGE NAVIGATION
+  ========================================================= */
+  function showStage(id, instant){
+    const current = document.querySelector(".stage.active");
+    const next = document.getElementById(id);
+    if (!next || current === next) return;
+    if (current) current.classList.remove("active");
+    const delay = (current && !instant && !prefersReducedMotion) ? 450 : 0;
+    setTimeout(() => {
+      next.classList.add("active");
+      document.body.dataset.stage = next.dataset.stage;
+    }, delay);
+  }
+
+  function triggerGlitch(){
+    if (prefersReducedMotion) return;
+    els["glitch-overlay"].classList.remove("glitch-active");
+    void els["glitch-overlay"].offsetWidth;
+    els["glitch-overlay"].classList.add("glitch-active");
+  }
+
+  /* =========================================================
+     STAGE 1 — INTRO
+  ========================================================= */
+  function startIntro(){
+    hideButton(els["btn-enter"]);
+    els["intro-lines"].innerHTML = "";
+    setTimeout(() => {
+      stackLines(els["intro-lines"], CONFIG.messages.intro, () => {
+        showButton(els["btn-enter"]);
+      });
+    }, 850);
+  }
+
+  /* =========================================================
+     STAGE 2 — SETUP
+  ========================================================= */
+  function startSetup(){
+    hideButton(els["btn-continue-setup"]);
+    stackLines(els["setup-lines"], CONFIG.messages.setup, () => {
+      showButton(els["btn-continue-setup"]);
+    });
+  }
+
+  /* =========================================================
+     STAGE 3 — QUIZ
+  ========================================================= */
+  function startQuiz(){
+    quizLocked = false;
+    els["quiz-question"].textContent = CONFIG.question;
+    els["quiz-question"].classList.remove("fade-out");
+
+    const buttons = els["quiz-answers"].querySelectorAll(".answer-option");
+    buttons.forEach(btn => {
+      const key = btn.dataset.answer;
+      btn.textContent = CONFIG.options[key];
+      btn.classList.remove("correct-glow");
+    });
+    els["quiz-answers"].hidden = false;
+    els["quiz-answers"].classList.remove("fade-out");
+
+    els["quiz-result-lines"].innerHTML = "";
+    hideButton(els["btn-continue-quiz"]);
+    els["popup-text"].textContent = CONFIG.messages.wrongPopup;
+  }
+
+  function handleWrongAnswer(){
+    showPopup();
+  }
+
+  function handleCorrectAnswer(btn){
+    if (quizLocked) return;
+    quizLocked = true;
+    btn.blur();
+
+    setTimeout(() => {
+      btn.classList.add("correct-glow");
+      const rect = btn.getBoundingClientRect();
+      spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, 22, "157,133,232");
+
+      setTimeout(() => {
+        els["quiz-answers"].classList.add("fade-out");
+        els["quiz-question"].classList.add("fade-out");
+        setTimeout(() => {
+          els["quiz-answers"].hidden = true;
+          stackLines(els["quiz-result-lines"], CONFIG.messages.correctFollowUp, () => {
+            showButton(els["btn-continue-quiz"]);
+          });
+        }, 420);
+      }, 700);
+    }, 500);
+  }
+
+  /* =========================================================
+     STAGE 4 — TWIST
+  ========================================================= */
+  function startTwist(){
+    els["twist-lines"].innerHTML = "";
+    triggerGlitch();
+    setTimeout(() => {
+      stackLines(els["twist-lines"], CONFIG.messages.twist, () => {
+        setTimeout(() => {
+          triggerGlitch();
+          showStage("stage-reveal");
+          startReveal();
+        }, 1300);
+      });
+    }, 1500);
+  }
+
+  /* =========================================================
+     STAGE 5 — REVEAL + FINAL SURPRISE
+  ========================================================= */
+  function startReveal(){
+    enableAmbientParticles(true);
+    els["reveal-lines"].innerHTML = "";
+    crossfadeLines(els["reveal-lines"], CONFIG.messages.reveal, () => {
+      revealSecretDot();
+    });
+  }
+
+  function revealSecretDot(){
+    const dot = els["secret-dot"];
+    dot.hidden = false;
+    requestAnimationFrame(() => dot.classList.add("visible"));
+  }
+
+  /* =========================================================
+     POPUP
+  ========================================================= */
+  function showPopup(){
+    clearTimeout(popupShowTimer);
+    clearTimeout(popupHideTimer);
+    const popup = els["popup"];
+    popup.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => popup.classList.add("visible")));
+    popupShowTimer = setTimeout(hidePopup, 2000);
+  }
+
+  function hidePopup(){
+    const popup = els["popup"];
+    popup.classList.remove("visible");
+    popupHideTimer = setTimeout(() => { popup.hidden = true; }, 320);
+  }
+
+  /* =========================================================
+     SECRET ENDING
+  ========================================================= */
+  function showSecretEnding(){
+    const overlay = els["secret-overlay"];
+    overlay.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => overlay.classList.add("visible")));
+
+    els["secret-content"].innerHTML = "";
+    crossfadeLines(els["secret-content"], CONFIG.messages.secret, () => {
+      const replay = document.createElement("button");
+      replay.type = "button";
+      replay.className = "btn btn-replay";
+      replay.textContent = "Replay";
+      replay.addEventListener("click", resetExperience);
+      overlay.firstElementChild.appendChild(replay);
+      showButton(replay);
+    });
+
+    spawnBurst(window.innerWidth / 2, window.innerHeight * 0.38, 36, "157,133,232");
+    spawnConfetti();
+    enableAmbientParticles(true);
+  }
+
+  /* =========================================================
+     RESET
+  ========================================================= */
+  function resetExperience(){
+    const overlay = els["secret-overlay"];
+    overlay.classList.remove("visible");
+    setTimeout(() => { overlay.hidden = true; }, 400);
+
+    els["secret-dot"].hidden = true;
+    els["secret-dot"].classList.remove("visible");
+
+    enableAmbientParticles(false);
+    quizLocked = false;
+
+    showStage("stage-intro", true);
+    document.body.dataset.stage = "intro";
+    startIntro();
+  }
+
+  /* =========================================================
+     PARTICLES (ambient + bursts + subtle confetti)
+  ========================================================= */
+  const canvas = els["bg-particles"];
+  const ctx = canvas ? canvas.getContext("2d") : null;
+  let particles = [];
+  let ambientOn = false;
+
+  function resizeCanvas(){
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    canvas.style.width = window.innerWidth + "px";
+    canvas.style.height = window.innerHeight + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function spawnAmbient(count){
+    for (let i = 0; i < count; i++){
+      particles.push({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vx: (Math.random() - 0.5) * 0.12,
+        vy: -0.04 - Math.random() * 0.08,
+        r: 0.6 + Math.random() * 1.3,
+        color: "244,242,236",
+        ambient: true,
+        baseAlpha: 0.12 + Math.random() * 0.22
+      });
+    }
+  }
+
+  function enableAmbientParticles(on){
+    if (on && !ambientOn){
+      ambientOn = true;
+      if (!prefersReducedMotion) spawnAmbient(34);
+    } else if (!on && ambientOn){
+      ambientOn = false;
+      particles = particles.filter(p => !p.ambient);
+    }
+  }
+
+  function spawnBurst(x, y, count, color){
+    if (prefersReducedMotion) return;
+    for (let i = 0; i < count; i++){
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.6 + Math.random() * 1.9;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 1 + Math.random() * 2,
+        color: color || "157,133,232",
+        ambient: false,
+        life: 1,
+        decay: 0.014 + Math.random() * 0.012
+      });
+    }
+  }
+
+  function spawnConfetti(){
+    if (prefersReducedMotion) return;
+    const colors = ["157,133,232", "244,242,236"];
+    for (let i = 0; i < 16; i++){
+      particles.push({
+        x: window.innerWidth / 2 + (Math.random() - 0.5) * 160,
+        y: window.innerHeight * 0.25,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: 0.6 + Math.random() * 1.1,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 0.12,
+        w: 3 + Math.random() * 3,
+        h: 5 + Math.random() * 4,
+        color: colors[i % colors.length],
+        ambient: false,
+        confetti: true,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.006
+      });
+    }
+  }
+
+  function animateParticles(){
+    if (!ctx) return;
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    particles = particles.filter(p => p.ambient || p.life > 0);
+
+    for (const p of particles){
+      p.x += p.vx;
+      p.y += p.vy;
+
+      if (p.ambient){
+        if (p.y < -10) p.y = window.innerHeight + 10;
+        if (p.x < -10) p.x = window.innerWidth + 10;
+        if (p.x > window.innerWidth + 10) p.x = -10;
+        ctx.fillStyle = `rgba(${p.color},${p.baseAlpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.confetti){
+        p.life -= p.decay;
+        p.rot += p.vr;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = `rgba(${p.color},${Math.max(p.life, 0) * 0.7})`;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      } else {
+        p.life -= p.decay;
+        ctx.fillStyle = `rgba(${p.color},${Math.max(p.life, 0) * 0.8})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    requestAnimationFrame(animateParticles);
+  }
+
+  /* =========================================================
+     CURSOR GLOW (desktop only)
+  ========================================================= */
+  function initCursorGlow(){
+    if (prefersReducedMotion) return;
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    const glow = els["cursor-glow"];
+    window.addEventListener("mousemove", (e) => {
+      glow.style.left = e.clientX + "px";
+      glow.style.top = e.clientY + "px";
+      glow.style.opacity = "1";
+    }, { passive: true });
+    window.addEventListener("mouseleave", () => { glow.style.opacity = "0"; });
+  }
+
+  /* =========================================================
+     RIPPLE MICRO-INTERACTION
+  ========================================================= */
+  function initRipples(){
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button.btn, button.answer-option");
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height) * 1.15;
+      const ripple = document.createElement("span");
+      ripple.className = "ripple";
+      ripple.style.width = ripple.style.height = size + "px";
+      const cx = (e.clientX || rect.left + rect.width / 2) - rect.left - size / 2;
+      const cy = (e.clientY || rect.top + rect.height / 2) - rect.top - size / 2;
+      ripple.style.left = cx + "px";
+      ripple.style.top = cy + "px";
+      btn.appendChild(ripple);
+      ripple.addEventListener("animationend", () => ripple.remove());
+    });
+  }
+
+  /* =========================================================
+     EVENT WIRING
+  ========================================================= */
+  function initEvents(){
+    els["btn-enter"].addEventListener("click", () => {
+      showStage("stage-setup");
+      startSetup();
+    });
+
+    els["btn-continue-setup"].addEventListener("click", () => {
+      showStage("stage-quiz");
+      startQuiz();
+    });
+
+    els["quiz-answers"].querySelectorAll(".answer-option").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (quizLocked) return;
+        const answer = btn.dataset.answer;
+        if (answer === CONFIG.correctAnswer){
+          handleCorrectAnswer(btn);
+        } else {
+          handleWrongAnswer();
+        }
+      });
+    });
+
+    els["btn-continue-quiz"].addEventListener("click", () => {
+      showStage("stage-twist");
+      startTwist();
+    });
+
+    els["secret-dot"].addEventListener("click", showSecretEnding);
+
+    window.addEventListener("resize", resizeCanvas);
+  }
+
+  /* =========================================================
+     INIT
+  ========================================================= */
+  function init(){
+    cacheEls();
+    resizeCanvas();
+    initEvents();
+    initCursorGlow();
+    initRipples();
+    if (!prefersReducedMotion) requestAnimationFrame(animateParticles);
+    startIntro();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>
